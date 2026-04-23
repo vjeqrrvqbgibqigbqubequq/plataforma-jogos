@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<title>Plataforma de Projetos</title>
+
+<style>
+body {
+  margin: 0;
+  font-family: Arial;
+  background: #0f0f0f;
+  color: white;
+}
+
+header {
+  background: #1a1a1a;
+  padding: 10px;
+  text-align: center;
+}
+
+.container {
+  display: flex;
+  height: calc(100vh - 60px);
+}
+
+.sidebar {
+  width: 200px;
+  background: #181818;
+  padding: 10px;
+  overflow-y: auto;
+}
+
+.project {
+  padding: 8px;
+  background: #222;
+  margin-bottom: 5px;
+  cursor: pointer;
+}
+
+.project:hover {
+  background: #333;
+}
+
+.main {
+  flex: 1;
+  padding: 10px;
+}
+
+input, textarea {
+  width: 100%;
+  margin-bottom: 5px;
+  background: #111;
+  color: white;
+  border: 1px solid #333;
+  padding: 5px;
+}
+
+textarea {
+  height: 150px;
+}
+
+button {
+  margin: 3px;
+  padding: 6px;
+  background: #333;
+  color: white;
+  border: none;
+  cursor: pointer;
+}
+
+button:hover {
+  background: #555;
+}
+
+#canvas-container, #presentation-canvas {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  background: #000;
+  border-radius: 10px;
+  margin-top: 10px;
+  min-height: 420px;
+}
+
+canvas {
+  border: 2px solid #333;
+}
+
+.presentation {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: black;
+  z-index: 999;
+}
+
+.presentation button {
+  position: absolute;
+  top: 10px;
+  z-index: 10;
+}
+
+#prev-btn { left: 10px; }
+#next-btn { right: 10px; }
+
+</style>
+</head>
+
+<body>
+
+<header>
+  <h1>🧠 Plataforma de Projetos</h1>
+</header>
+
+<div class="container">
+
+  <div class="sidebar">
+    <h3>Projetos</h3>
+    <div id="project-list"></div>
+  </div>
+
+  <div class="main">
+    <input id="projectName" placeholder="Nome do projeto">
+    <textarea id="codeInput"></textarea>
+
+    <br>
+    <button onclick="runCode()">▶ Rodar</button>
+    <button onclick="saveProject()">💾 Salvar</button>
+    <button onclick="deleteProject()">🗑 Excluir</button>
+    <button onclick="presentMode()">🎤 Apresentar</button>
+
+    <div id="canvas-container"></div>
+  </div>
+
+</div>
+
+<div class="presentation" id="presentation">
+  <button onclick="exitPresentation()">Sair</button>
+  <button id="prev-btn" onclick="prevProject()">◀</button>
+  <button id="next-btn" onclick="nextProject()">▶</button>
+  <div id="presentation-canvas"></div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.9.0/p5.min.js"></script>
+
+<script>
+let projects = JSON.parse(localStorage.getItem("projects")) || [];
+let currentSketch;
+let selectedIndex = null;
+let presentationIndex = 0;
+
+// Template inicial de jogo
+const defaultCode = `
+// Jogo básico
+let x = 200;
+
+p.setup = function() {
+  p.createCanvas(400, 400);
+};
+
+p.draw = function() {
+  p.background(0);
+  p.fill(255);
+  p.circle(x, 200, 50);
+
+  if (p.keyIsDown(p.RIGHT_ARROW)) x += 3;
+  if (p.keyIsDown(p.LEFT_ARROW)) x -= 3;
+};
+`;
+
+// Salvar no localStorage
+function saveToStorage() {
+  localStorage.setItem("projects", JSON.stringify(projects));
+}
+
+// Rodar código
+function runCode(target = "canvas-container") {
+  if (currentSketch) {
+    currentSketch.remove();
+    document.getElementById(target).innerHTML = "";
+  }
+
+  let code = document.getElementById("codeInput").value;
+
+  if (!code.trim()) {
+    code = defaultCode;
+    document.getElementById("codeInput").value = code;
+  }
+
+  let sketch = (p) => {
+    try {
+      let userFunc = new Function("p", `
+        p.setup = function() {};
+        p.draw = function() {};
+        ${code}
+      `);
+      userFunc(p);
+    } catch (err) {
+      document.getElementById(target).innerHTML =
+        "<p style='color:red'>" + err.message + "</p>";
+    }
+  };
+
+  currentSketch = new p5(sketch, target);
+}
+
+// Salvar projeto
+function saveProject() {
+  let name = document.getElementById("projectName").value;
+  let code = document.getElementById("codeInput").value;
+
+  if (!name) return alert("Coloque um nome!");
+
+  let project = { name, code };
+
+  if (selectedIndex !== null) {
+    projects[selectedIndex] = project;
+  } else {
+    projects.push(project);
+  }
+
+  saveToStorage();
+  renderProjects();
+
+  document.getElementById("projectName").value = '';
+  document.getElementById("codeInput").value = '';
+  selectedIndex = null;
+}
+
+// Excluir projeto
+function deleteProject() {
+  if (selectedIndex === null) return;
+
+  projects.splice(selectedIndex, 1);
+  saveToStorage();
+  renderProjects();
+
+  selectedIndex = null;
+  document.getElementById("projectName").value = '';
+  document.getElementById("codeInput").value = '';
+}
+
+// Render lista
+function renderProjects() {
+  let list = document.getElementById("project-list");
+  list.innerHTML = "";
+
+  projects.forEach((proj, index) => {
+    let div = document.createElement("div");
+    div.className = "project";
+    div.innerText = proj.name;
+
+    div.onclick = () => {
+      selectedIndex = index;
+      document.getElementById("projectName").value = proj.name;
+      document.getElementById("codeInput").value = proj.code;
+    };
+
+    list.appendChild(div);
+  });
+}
+
+// Apresentação
+function presentMode() {
+  if (projects.length === 0) return alert("Nenhum projeto salvo!");
+
+  document.documentElement.requestFullscreen();
+
+  presentationIndex = 0;
+  document.getElementById("presentation").style.display = "block";
+  runPresentation();
+}
+
+function runPresentation() {
+  if (currentSketch) currentSketch.remove();
+
+  let project = projects[presentationIndex];
+
+  currentSketch = new p5(p => {
+    let userFunc = new Function("p", project.code);
+    userFunc(p);
+  }, document.getElementById("presentation-canvas"));
+}
+
+function nextProject() {
+  presentationIndex = (presentationIndex + 1) % projects.length;
+  runPresentation();
+}
+
+function prevProject() {
+  presentationIndex = (presentationIndex - 1 + projects.length) % projects.length;
+  runPresentation();
+}
+
+function exitPresentation() {
+  document.getElementById("presentation").style.display = "none";
+  document.exitFullscreen();
+
+  if (currentSketch) currentSketch.remove();
+}
+
+// Inicialização
+renderProjects();
+</script>
+
+</body>
+</html>
